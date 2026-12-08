@@ -13,8 +13,13 @@ import {
   Trash2,
 } from "lucide-react";
 import { supabase } from "../services/supabase";
+import ImagemOtimizada from "../components/ImagemOtimizada";
+import { removerImagem } from "../utils/imagens";
 import { useAuth } from "../contexts/AuthContext";
 import "./GerenciarProdutos.css";
+
+// Cards desenhados por vez no painel (o restante entra em "Mostrar mais").
+const TAMANHO_LOTE_ADMIN = 48;
 
 function GerenciarProdutos() {
   const navigate = useNavigate();
@@ -24,6 +29,8 @@ function GerenciarProdutos() {
   const [busca, setBusca] = useState("");
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
+  const [quantidadeVisivel, setQuantidadeVisivel] =
+    useState(TAMANHO_LOTE_ADMIN);
 
   useEffect(() => {
     async function buscarProdutos() {
@@ -42,7 +49,9 @@ function GerenciarProdutos() {
 
       const { data, error } = await supabase
         .from("produtos")
-        .select("*")
+        .select(
+          "id, nome, preco, preco_promocional, categoria, marca, imagem_url, selo, esgotado, ativo"
+        )
         .eq("empresa_id", empresa.id)
         .order("criado_em", { ascending: false });
 
@@ -119,23 +128,6 @@ function GerenciarProdutos() {
     );
   }
 
-  function obterCaminhoImagem(url) {
-    if (!url) {
-      return null;
-    }
-
-    const identificador =
-      "/storage/v1/object/public/produtos/";
-
-    const partes = url.split(identificador);
-
-    if (partes.length !== 2) {
-      return null;
-    }
-
-    return decodeURIComponent(partes[1]);
-  }
-
   async function excluirProduto(produto) {
     const confirmou = window.confirm(
       `Tem certeza que deseja excluir "${produto.nome}"?`
@@ -158,15 +150,7 @@ function GerenciarProdutos() {
     }
 
     if (produto.imagem_url) {
-      const caminhoImagem = obterCaminhoImagem(
-        produto.imagem_url
-      );
-
-      if (caminhoImagem) {
-        await supabase.storage
-          .from("produtos")
-          .remove([caminhoImagem]);
-      }
+      await removerImagem("produtos", produto.imagem_url);
     }
 
     setProdutos((produtosAtuais) =>
@@ -317,8 +301,11 @@ function GerenciarProdutos() {
           )}
         </section>
       ) : (
+        <>
         <section className="gestao-grid">
-          {produtosFiltrados.map((produto) => {
+          {produtosFiltrados
+            .slice(0, quantidadeVisivel)
+            .map((produto) => {
             const situacao = obterSituacao(produto);
 
             return (
@@ -328,8 +315,9 @@ function GerenciarProdutos() {
               >
                 <div className="gestao-produto-imagem">
                   {produto.imagem_url ? (
-                    <img
+                    <ImagemOtimizada
                       src={produto.imagem_url}
+                      miniatura
                       alt={produto.nome}
                     />
                   ) : (
@@ -461,6 +449,24 @@ function GerenciarProdutos() {
             );
           })}
         </section>
+
+        {quantidadeVisivel < produtosFiltrados.length && (
+          <div className="gestao-ver-mais">
+            <button
+              type="button"
+              onClick={() =>
+                setQuantidadeVisivel(
+                  (atual) => atual + TAMANHO_LOTE_ADMIN
+                )
+              }
+            >
+              Mostrar mais ({produtosFiltrados.length -
+                quantidadeVisivel}{" "}
+              restantes)
+            </button>
+          </div>
+        )}
+        </>
       )}
     </main>
   );

@@ -1,3 +1,4 @@
+import { Suspense, lazy } from "react";
 import {
   BrowserRouter,
   Navigate,
@@ -11,26 +12,29 @@ import { CarrinhoProvider } from "./contexts/CarrinhoContext";
 import RotaAssinante from "./components/RotaAssinante";
 import RotaProtegida from "./components/RotaProtegida";
 
-import Home from "./pages/Home";
-import Login from "./pages/Login";
-import Admin from "./pages/Admin";
-import AdminPlataforma from "./pages/AdminPlataforma";
+const Home = lazy(() => import("./pages/Home"));
+const Login = lazy(() => import("./pages/Login"));
+const Admin = lazy(() => import("./pages/Admin"));
+const AdminPlataforma = lazy(() => import("./pages/AdminPlataforma"));
 
-import CriarEmpresa from "./pages/CriarEmpresa";
-import AdicionarProduto from "./pages/AdicionarProduto";
-import GerenciarProdutos from "./pages/GerenciarProdutos";
-import EditarProduto from "./pages/EditarProduto";
-import VariacoesProduto from "./pages/VariacoesProduto";
-import ImportarProdutos from "./pages/ImportarProdutos";
-import Metricas from "./pages/Metricas";
-import PedidosCopia from "./pages/PedidosCopia";
-import GerenciarVendedores from "./pages/GerenciarVendedores";
+const CriarEmpresa = lazy(() => import("./pages/CriarEmpresa"));
+const AdicionarProduto = lazy(() => import("./pages/AdicionarProduto"));
+const GerenciarProdutos = lazy(() => import("./pages/GerenciarProdutos"));
+const EditarProduto = lazy(() => import("./pages/EditarProduto"));
+const VariacoesProduto = lazy(() => import("./pages/VariacoesProduto"));
+const ImportarProdutos = lazy(() => import("./pages/ImportarProdutos"));
+const Metricas = lazy(() => import("./pages/Metricas"));
+const PedidosCopia = lazy(() => import("./pages/PedidosCopia"));
+const GerenciarVendedores = lazy(() => import("./pages/GerenciarVendedores"));
 
-import ConfiguracoesEmpresa from "./pages/ConfiguracoesEmpresa";
+const ConfiguracoesEmpresa = lazy(() => import("./pages/ConfiguracoesEmpresa"));
+// O catálogo público fica no pacote principal (é a página mais acessada e
+// evita uma ida extra à rede). Todas as demais páginas são carregadas só
+// quando a pessoa as abre (code splitting).
 import Catalogo from "./pages/Catalogo";
 
-import EsqueciSenha from "./pages/EsqueciSenha";
-import RedefinirSenha from "./pages/RedefinirSenha";
+const EsqueciSenha = lazy(() => import("./pages/EsqueciSenha"));
+const RedefinirSenha = lazy(() => import("./pages/RedefinirSenha"));
 
 function App() {
   return (
@@ -38,6 +42,7 @@ function App() {
     <AuthProvider>
       <CarrinhoProvider>
         <BrowserRouter>
+          <Suspense fallback={<p>Carregando...</p>}>
           <Routes>
             <Route path="/" element={<Home />} />
 
@@ -196,6 +201,7 @@ function App() {
               element={<Navigate to="/" replace />}
             />
           </Routes>
+          </Suspense>
         </BrowserRouter>
       </CarrinhoProvider>
     </AuthProvider>

@@ -647,3 +647,19 @@
 .catalogo-tema-escuro .carrinho-orcamento:hover:not(:disabled) {
   color: var(--cor-cereja-clara, #c91835);
 }
+/* "Ver mais produtos": o próximo lote também carrega sozinho ao rolar */
+.catalogo-ver-mais {
+  display: flex;
+  justify-content: center;
+  padding: 24px 0 8px;
+}
+
+.catalogo-ver-mais button {
+  min-height: 46px;
+  border: 1px solid #dfd1c2;
+  padding: 0 24px;
+  background: transparent;
+  color: var(--cor-cereja);
+  font-weight: 700;
+  cursor: pointer;
+}

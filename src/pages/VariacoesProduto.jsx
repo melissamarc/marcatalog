@@ -16,6 +16,8 @@ import {
   UploadCloud,
 } from "lucide-react";
 import { supabase } from "../services/supabase";
+import ImagemOtimizada from "../components/ImagemOtimizada";
+import { enviarFotoProduto, removerImagem } from "../utils/imagens";
 import { useAuth } from "../contexts/AuthContext";
 import "./VariacoesProduto.css";
 
@@ -125,23 +127,6 @@ function VariacoesProduto() {
     setImagem(arquivo);
   }
 
-  function obterCaminhoImagem(url) {
-    if (!url) {
-      return null;
-    }
-
-    const identificador =
-      "/storage/v1/object/public/produtos/";
-
-    const partes = url.split(identificador);
-
-    if (partes.length !== 2) {
-      return null;
-    }
-
-    return decodeURIComponent(partes[1]);
-  }
-
   async function adicionarVariacao(evento) {
     evento.preventDefault();
 
@@ -157,22 +142,12 @@ function VariacoesProduto() {
     }
 
     let imagemUrl = null;
-    let caminhoImagem = null;
 
     if (tipo === "cor" && imagem) {
-      const extensao = imagem.name
-        .split(".")
-        .pop()
-        .toLowerCase();
-
-      caminhoImagem = `${
-        usuario.id
-      }/variacoes/${crypto.randomUUID()}.${extensao}`;
-
-      const { error: erroUpload } =
-        await supabase.storage
-          .from("produtos")
-          .upload(caminhoImagem, imagem);
+      const { url, erro: erroUpload } = await enviarFotoProduto(
+        `${usuario.id}/variacoes`,
+        imagem
+      );
 
       if (erroUpload) {
         setErro(
@@ -182,12 +157,7 @@ function VariacoesProduto() {
         return;
       }
 
-      const { data: imagemPublica } =
-        supabase.storage
-          .from("produtos")
-          .getPublicUrl(caminhoImagem);
-
-      imagemUrl = imagemPublica.publicUrl;
+      imagemUrl = url;
     }
 
     const { data, error } = await supabase
@@ -205,10 +175,8 @@ function VariacoesProduto() {
       .single();
 
     if (error) {
-      if (caminhoImagem) {
-        await supabase.storage
-          .from("produtos")
-          .remove([caminhoImagem]);
+      if (imagemUrl) {
+        await removerImagem("produtos", imagemUrl);
       }
 
       setErro(
@@ -284,15 +252,7 @@ function VariacoesProduto() {
     }
 
     if (variacao.imagem_url) {
-      const caminhoImagem = obterCaminhoImagem(
-        variacao.imagem_url
-      );
-
-      if (caminhoImagem) {
-        await supabase.storage
-          .from("produtos")
-          .remove([caminhoImagem]);
-      }
+      await removerImagem("produtos", variacao.imagem_url);
     }
 
     setVariacoes((variacoesAtuais) =>
@@ -586,8 +546,9 @@ function VariacoesProduto() {
                 >
                   {variacao.imagem_url ? (
                     <div className="variacao-imagem">
-                      <img
+                      <ImagemOtimizada
                         src={variacao.imagem_url}
+                        miniatura
                         alt={variacao.nome}
                       />
                     </div>

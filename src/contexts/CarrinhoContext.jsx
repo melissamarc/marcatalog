@@ -6,6 +6,7 @@ import {
 } from "react";
 
 import { calcularPreco } from "../utils/precos";
+import { urlMiniatura } from "../utils/imagens";
 
 const CarrinhoContext = createContext();
 
@@ -93,14 +94,25 @@ export function CarrinhoProvider({ children }) {
         itens: [
           ...itensAtuais,
           {
-            ...produto,
+            // Só o que o carrinho, o PDF e o pedido usam. Antes o produto
+            // inteiro (com descrição e todas as variações) era gravado no
+            // localStorage a cada alteração do carrinho.
+            id: produto.id,
+            nome: produto.nome,
             chaveCarrinho,
             preco: precoFinal,
             precoOriginal: emPromocao
               ? precoOriginal
               : null,
-            imagem_url: imagemFinal,
-            variacaoSelecionada: variacao,
+            // miniatura: o carrinho e o PDF mostram a foto pequena
+            imagem_url: urlMiniatura(imagemFinal),
+            variacaoSelecionada: variacao
+              ? {
+                  id: variacao.id,
+                  nome: variacao.nome,
+                  tipo: variacao.tipo,
+                }
+              : null,
             quantidade: 1,
           },
         ],

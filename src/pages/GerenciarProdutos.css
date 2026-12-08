@@ -367,3 +367,17 @@
   font-size: 0.68rem;
   font-weight: 700;
 }
+.gestao-ver-mais {
+  display: flex;
+  justify-content: center;
+  padding: 20px 0;
+}
+
+.gestao-ver-mais button {
+  min-height: 44px;
+  border: 1px solid #dfd1c2;
+  padding: 0 22px;
+  background: transparent;
+  font-weight: 700;
+  cursor: pointer;
+}

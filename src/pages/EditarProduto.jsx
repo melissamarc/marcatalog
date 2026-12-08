@@ -13,6 +13,7 @@ import {
   UploadCloud,
 } from "lucide-react";
 import { supabase } from "../services/supabase";
+import { enviarFotoProduto, removerImagem } from "../utils/imagens";
 import { useAuth } from "../contexts/AuthContext";
 import "./ProdutoFormulario.css";
 
@@ -63,23 +64,6 @@ function EditarProduto() {
     buscarProduto();
   }, [produtoId]);
 
-  function obterCaminhoImagem(url) {
-    if (!url) {
-      return null;
-    }
-
-    const identificador =
-      "/storage/v1/object/public/produtos/";
-
-    const partes = url.split(identificador);
-
-    if (partes.length !== 2) {
-      return null;
-    }
-
-    return decodeURIComponent(partes[1]);
-  }
-
   async function salvarProduto(evento) {
     evento.preventDefault();
 
@@ -97,19 +81,13 @@ function EditarProduto() {
     setErro("");
 
     let novaImagemUrl = produto.imagem_url;
-    let novoCaminho = null;
+    let imagemEnviada = null;
 
     if (novaImagem) {
-      const extensao = novaImagem.name
-        .split(".")
-        .pop()
-        .toLowerCase();
-
-      novoCaminho = `${usuario.id}/${crypto.randomUUID()}.${extensao}`;
-
-      const { error: erroUpload } = await supabase.storage
-        .from("produtos")
-        .upload(novoCaminho, novaImagem);
+      const { url, erro: erroUpload } = await enviarFotoProduto(
+        usuario.id,
+        novaImagem
+      );
 
       if (erroUpload) {
         setErro(
@@ -119,11 +97,8 @@ function EditarProduto() {
         return;
       }
 
-      const { data: imagemPublica } = supabase.storage
-        .from("produtos")
-        .getPublicUrl(novoCaminho);
-
-      novaImagemUrl = imagemPublica.publicUrl;
+      imagemEnviada = url;
+      novaImagemUrl = url;
     }
 
     const { error: erroAtualizacao } = await supabase
@@ -144,10 +119,8 @@ function EditarProduto() {
       .eq("id", produtoId);
 
     if (erroAtualizacao) {
-      if (novoCaminho) {
-        await supabase.storage
-          .from("produtos")
-          .remove([novoCaminho]);
+      if (imagemEnviada) {
+        await removerImagem("produtos", imagemEnviada);
       }
 
       setErro(
@@ -157,16 +130,8 @@ function EditarProduto() {
       return;
     }
 
-    if (novoCaminho && produto.imagem_url) {
-      const caminhoAntigo = obterCaminhoImagem(
-        produto.imagem_url
-      );
-
-      if (caminhoAntigo) {
-        await supabase.storage
-          .from("produtos")
-          .remove([caminhoAntigo]);
-      }
+    if (imagemEnviada && produto.imagem_url) {
+      await removerImagem("produtos", produto.imagem_url);
     }
 
     navigate("/admin/produtos");

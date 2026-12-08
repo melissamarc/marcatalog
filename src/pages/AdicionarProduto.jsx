@@ -12,6 +12,7 @@ import {
   UploadCloud,
 } from "lucide-react";
 import { supabase } from "../services/supabase";
+import { enviarFotoProduto, removerImagem } from "../utils/imagens";
 import { useAuth } from "../contexts/AuthContext";
 import "./ProdutoFormulario.css";
 
@@ -48,19 +49,12 @@ function AdicionarProduto() {
     }
 
     let imagemUrl = null;
-    let caminhoImagem = null;
 
     if (imagem) {
-      const extensao = imagem.name
-        .split(".")
-        .pop()
-        .toLowerCase();
-
-      caminhoImagem = `${usuario.id}/${crypto.randomUUID()}.${extensao}`;
-
-      const { error: erroUpload } = await supabase.storage
-        .from("produtos")
-        .upload(caminhoImagem, imagem);
+      const { url, erro: erroUpload } = await enviarFotoProduto(
+        usuario.id,
+        imagem
+      );
 
       if (erroUpload) {
         setErro(
@@ -70,11 +64,7 @@ function AdicionarProduto() {
         return;
       }
 
-      const { data: imagemPublica } = supabase.storage
-        .from("produtos")
-        .getPublicUrl(caminhoImagem);
-
-      imagemUrl = imagemPublica.publicUrl;
+      imagemUrl = url;
     }
 
     const { error: erroProduto } = await supabase
@@ -90,10 +80,8 @@ function AdicionarProduto() {
       });
 
     if (erroProduto) {
-      if (caminhoImagem) {
-        await supabase.storage
-          .from("produtos")
-          .remove([caminhoImagem]);
+      if (imagemUrl) {
+        await removerImagem("produtos", imagemUrl);
       }
 
       setErro(

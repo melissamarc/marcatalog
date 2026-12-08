@@ -14,6 +14,7 @@ Palette,
 Sun,
 } from "lucide-react";
 import { supabase } from "../services/supabase";
+import { enviarLogo, removerImagem } from "../utils/imagens";
 import { useAuth } from "../contexts/AuthContext";
 import "./ConfiguracoesEmpresa.css";
 
@@ -71,23 +72,6 @@ setCorCatalogo(data.cor_catalogo ?? "cereja");
       .replace(/-+/g, "-");
   }
 
-  function obterCaminhoLogo(url) {
-    if (!url) {
-      return null;
-    }
-
-    const identificador =
-      "/storage/v1/object/public/logos/";
-
-    const partes = url.split(identificador);
-
-    if (partes.length !== 2) {
-      return null;
-    }
-
-    return decodeURIComponent(partes[1]);
-  }
-
   async function salvarEmpresa(evento) {
     evento.preventDefault();
 
@@ -95,19 +79,13 @@ setCorCatalogo(data.cor_catalogo ?? "cereja");
     setErro("");
 
     let logoUrl = empresa.logo_url;
-    let novoCaminho = null;
+    let logoEnviada = null;
 
     if (novoLogo) {
-      const extensao = novoLogo.name
-        .split(".")
-        .pop()
-        .toLowerCase();
-
-      novoCaminho = `${usuario.id}/${crypto.randomUUID()}.${extensao}`;
-
-      const { error: erroUpload } = await supabase.storage
-        .from("logos")
-        .upload(novoCaminho, novoLogo);
+      const { url, erro: erroUpload } = await enviarLogo(
+        usuario.id,
+        novoLogo
+      );
 
       if (erroUpload) {
         setErro(
@@ -117,11 +95,8 @@ setCorCatalogo(data.cor_catalogo ?? "cereja");
         return;
       }
 
-      const { data: logoPublico } = supabase.storage
-        .from("logos")
-        .getPublicUrl(novoCaminho);
-
-      logoUrl = logoPublico.publicUrl;
+      logoEnviada = url;
+      logoUrl = url;
     }
 
     const { error: erroAtualizacao } = await supabase
@@ -137,10 +112,8 @@ setCorCatalogo(data.cor_catalogo ?? "cereja");
       .eq("id", empresa.id);
 
     if (erroAtualizacao) {
-      if (novoCaminho) {
-        await supabase.storage
-          .from("logos")
-          .remove([novoCaminho]);
+      if (logoEnviada) {
+        await removerImagem("logos", logoEnviada);
       }
 
       if (erroAtualizacao.code === "23505") {
@@ -157,16 +130,8 @@ setCorCatalogo(data.cor_catalogo ?? "cereja");
       return;
     }
 
-    if (novoCaminho && empresa.logo_url) {
-      const caminhoAntigo = obterCaminhoLogo(
-        empresa.logo_url
-      );
-
-      if (caminhoAntigo) {
-        await supabase.storage
-          .from("logos")
-          .remove([caminhoAntigo]);
-      }
+    if (logoEnviada && empresa.logo_url) {
+      await removerImagem("logos", empresa.logo_url);
     }
 
     navigate("/admin");

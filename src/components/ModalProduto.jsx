@@ -8,6 +8,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { useCarrinho } from "../contexts/CarrinhoContext";
+import ImagemOtimizada from "./ImagemOtimizada";
 import { registrarEvento } from "../services/eventos";
 import {
   SELOS,
@@ -326,9 +327,10 @@ function ModalProduto({
             onKeyDown={aoTeclarNaFoto}
           >
             {imagemExibida ? (
-              <img
+              <ImagemOtimizada
                 key={imagemExibida}
                 src={imagemExibida}
+                prioridade
                 alt={
                   variacaoSelecionada
                     ? `${produto.nome} - ${variacaoSelecionada.nome}`
@@ -402,8 +404,9 @@ function ModalProduto({
                   aria-pressed={miniatura.url === imagemExibida}
                   onClick={() => escolherMiniatura(miniatura)}
                 >
-                  <img
+                  <ImagemOtimizada
                     src={miniatura.url}
+                    miniatura
                     alt=""
                     draggable={false}
                   />

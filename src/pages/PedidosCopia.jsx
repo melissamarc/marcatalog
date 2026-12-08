@@ -11,6 +11,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { supabase } from "../services/supabase";
+import ImagemOtimizada from "../components/ImagemOtimizada";
 import { useAuth } from "../contexts/AuthContext";
 import { gerarCopiaPedidoPdf } from "../utils/orcamentoPdf";
 import { formatarPreco } from "../utils/precos";
@@ -271,11 +272,11 @@ function PedidosCopia() {
                   {comFoto
                     .slice(0, MAXIMO_MINIATURAS)
                     .map((item, indice) => (
-                      <img
+                      <ImagemOtimizada
                         key={indice}
                         src={item.imagem_url}
+                        miniatura
                         alt={item.nome}
-                        loading="lazy"
                       />
                     ))}
 

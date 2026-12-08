@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import {
   Check,
   Package,
   ShoppingBag,
 } from "lucide-react";
 import { useCarrinho } from "../contexts/CarrinhoContext";
+import ImagemOtimizada from "./ImagemOtimizada";
 import { registrarEvento } from "../services/eventos";
 import {
   SELOS,
@@ -110,9 +111,10 @@ function ProdutoCatalogo({ produto, empresa, onAbrir }) {
         {...propsAbrirDetalhes}
       >
         {imagemExibida ? (
-          <img
+          <ImagemOtimizada
             key={imagemExibida}
             src={imagemExibida}
+            miniatura
             alt={
               variacaoSelecionada
                 ? `${produto.nome} - ${variacaoSelecionada.nome}`
@@ -258,4 +260,6 @@ function ProdutoCatalogo({ produto, empresa, onAbrir }) {
   );
 }
 
-export default ProdutoCatalogo;
+// memo: digitar na busca ou rolar a lista não re-renderiza cards que
+// continuam com as mesmas props (o Catalogo passa onAbrir estável).
+export default memo(ProdutoCatalogo);

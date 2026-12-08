@@ -1,4 +1,5 @@
 import { formatarPreco } from "./precos";
+import { urlMiniatura } from "./imagens";
 
 function escaparHtml(valor) {
   return String(valor ?? "")
@@ -55,7 +56,7 @@ function montarHtmlOrcamento({
       const celulaFoto = comImagens
         ? `<td class="foto">${
             item.imagem_url
-              ? `<img src="${escaparHtml(item.imagem_url)}" alt="" />`
+              ? `<img src="${escaparHtml(urlMiniatura(item.imagem_url))}" alt="" />`
               : ""
           }</td>`
         : "";

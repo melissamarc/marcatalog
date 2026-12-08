@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useParams } from "react-router-dom";
 import {
   PackageSearch,
@@ -20,16 +26,62 @@ import {
 import Carrinho from "../components/Carrinho";
 import ProdutoCatalogo from "../components/ProdutoCatalogo";
 import ModalProduto from "../components/ModalProduto";
+import ImagemOtimizada from "../components/ImagemOtimizada";
+import { useDebounce } from "../utils/useDebounce";
 import "./Catalogo.css";
 import "./CatalogoExtras.css";
 
 const CATEGORIA_DESTAQUES = "__destaques__";
 
+// Quantos produtos são desenhados por vez. Os demais entram conforme a
+// pessoa rola a página, então as fotos só são baixadas quando necessárias.
+const TAMANHO_LOTE = 24;
+
+// Só o que a empresa precisa para o catálogo público. Antes era select("*"),
+// o que também enviava o usuario_id do dono para qualquer visitante.
+const COLUNAS_EMPRESA =
+  "id, nome, slug, logo_url, whatsapp, tema_catalogo, cor_catalogo, recursos_novos, ativo";
+
+const COLUNAS_VARIACAO =
+  "id, tipo, nome, valor_adicional, imagem_url, ativo";
+
+// Sem o modal de detalhes (recursos_novos) só estas colunas são usadas.
+// Com o modal, o select("*") continua, porque ele mostra campos opcionais
+// (sku, peso, material...) que podem existir na tabela de cada cliente.
+const COLUNAS_PRODUTO =
+  "id, empresa_id, nome, descricao, preco, preco_promocional, categoria, marca, imagem_url, selo, esgotado, ativo, criado_em";
+
+// Cache em memória: voltar ao catálogo (ex.: indo ao painel e voltando)
+// reaproveita os dados por alguns minutos em vez de refazer as 3 consultas.
+const VALIDADE_CACHE_MS = 3 * 60 * 1000;
+const cacheCatalogo = new Map();
+
+function lerCache(slug) {
+  const guardado = cacheCatalogo.get(slug);
+
+  if (!guardado) {
+    return null;
+  }
+
+  if (Date.now() - guardado.quando > VALIDADE_CACHE_MS) {
+    cacheCatalogo.delete(slug);
+    return null;
+  }
+
+  return guardado.dados;
+}
+
 function Catalogo() {
   const { slug } = useParams();
 
-  const [empresa, setEmpresa] = useState(null);
-  const [produtos, setProdutos] = useState([]);
+  const dadosEmCache = lerCache(slug);
+
+  const [empresa, setEmpresa] = useState(
+    dadosEmCache?.empresa ?? null
+  );
+  const [produtos, setProdutos] = useState(
+    dadosEmCache?.produtos ?? []
+  );
   const [busca, setBusca] = useState("");
   const [categoria, setCategoria] = useState("");
   const [marca, setMarca] = useState("");
@@ -38,12 +90,34 @@ function Catalogo() {
   const [precoMax, setPrecoMax] = useState(null);
   const [apenasDisponiveis, setApenasDisponiveis] =
     useState(false);
-  const [carregando, setCarregando] = useState(true);
+  const [carregando, setCarregando] = useState(!dadosEmCache);
   const [erro, setErro] = useState("");
   const [detalhe, setDetalhe] = useState(null);
-const [vendedores, setVendedores] = useState([]);
+  const [vendedores, setVendedores] = useState(
+    dadosEmCache?.vendedores ?? []
+  );
+  const [lote, setLote] = useState({ chave: "", limite: TAMANHO_LOTE });
+
+  // A busca só filtra a lista depois que a pessoa para de digitar.
+  const buscaAplicada = useDebounce(busca, 250);
 
   useEffect(() => {
+    // Ignora respostas de uma requisição antiga (ex.: troca rápida de slug)
+    let cancelado = false;
+
+    const emCache = lerCache(slug);
+
+    if (emCache) {
+      // Se o slug mudou com a página aberta, garante que o estado
+      // acompanha os dados em cache desse catálogo.
+      setEmpresa(emCache.empresa);
+      setProdutos(emCache.produtos);
+      setVendedores(emCache.vendedores);
+      setErro("");
+      setCarregando(false);
+      return undefined;
+    }
+
     async function carregarCatalogo() {
       setCarregando(true);
       setErro("");
@@ -51,10 +125,14 @@ const [vendedores, setVendedores] = useState([]);
       const { data: dadosEmpresa, error: erroEmpresa } =
         await supabase
           .from("empresas")
-          .select("*")
+          .select(COLUNAS_EMPRESA)
           .eq("slug", slug)
           .eq("ativo", true)
           .single();
+
+      if (cancelado) {
+        return;
+      }
 
       if (erroEmpresa || !dadosEmpresa) {
         setErro("Catálogo não encontrado.");
@@ -62,45 +140,69 @@ const [vendedores, setVendedores] = useState([]);
         return;
       }
 
-      const { data: dadosProdutos, error: erroProdutos } =
-        await supabase
-          .from("produtos")
-          .select("*, variacoes_produto(*)")
-          .eq("empresa_id", dadosEmpresa.id)
-          .eq("ativo", true)
-          .order("criado_em", { ascending: false });
+      const colunasProduto = dadosEmpresa.recursos_novos
+        ? "*"
+        : COLUNAS_PRODUTO;
 
-      if (erroProdutos) {
+      // Produtos (com variações) e vendedores não dependem um do outro:
+      // são buscados ao mesmo tempo.
+      const [respostaProdutos, respostaVendedores] =
+        await Promise.all([
+          supabase
+            .from("produtos")
+            .select(
+              `${colunasProduto}, variacoes_produto(${COLUNAS_VARIACAO})`
+            )
+            .eq("empresa_id", dadosEmpresa.id)
+            .eq("ativo", true)
+            .order("criado_em", { ascending: false }),
+          supabase
+            .from("vendedores")
+            .select("id, nome, whatsapp")
+            .eq("empresa_id", dadosEmpresa.id)
+            .eq("ativo", true)
+            .order("nome", { ascending: true }),
+        ]);
+
+      if (cancelado) {
+        return;
+      }
+
+      if (respostaProdutos.error) {
         setErro("Não foi possível carregar os produtos.");
         setCarregando(false);
         return;
       }
 
-      const { data: dadosVendedores, error: erroVendedores } =
-  await supabase
-    .from("vendedores")
-    .select("id, nome, whatsapp")
-    .eq("empresa_id", dadosEmpresa.id)
-    .eq("ativo", true)
-    .order("nome", { ascending: true });
-
-if (erroVendedores) {
-  setErro("Não foi possível carregar os vendedores.");
-  setCarregando(false);
-  return;
-}
+      if (respostaVendedores.error) {
+        setErro("Não foi possível carregar os vendedores.");
+        setCarregando(false);
+        return;
+      }
 
       if (!jaRegistrouVisita(dadosEmpresa.id)) {
         registrarEvento(dadosEmpresa.id, "visita");
       }
 
-      setEmpresa(dadosEmpresa);
-      setProdutos(dadosProdutos ?? []);
-      setVendedores(dadosVendedores ?? []);
+      const dados = {
+        empresa: dadosEmpresa,
+        produtos: respostaProdutos.data ?? [],
+        vendedores: respostaVendedores.data ?? [],
+      };
+
+      cacheCatalogo.set(slug, { quando: Date.now(), dados });
+
+      setEmpresa(dados.empresa);
+      setProdutos(dados.produtos);
+      setVendedores(dados.vendedores);
       setCarregando(false);
     }
 
     carregarCatalogo();
+
+    return () => {
+      cancelado = true;
+    };
   }, [slug]);
 
   const categorias = useMemo(() => {
@@ -152,7 +254,7 @@ if (erroVendedores) {
     precoMax === null ? precoTeto : precoMax;
 
   const produtosFiltrados = useMemo(() => {
-    const buscaNormalizada = busca
+    const buscaNormalizada = buscaAplicada
       .toLocaleLowerCase("pt-BR")
       .trim();
 
@@ -234,7 +336,7 @@ if (erroVendedores) {
     );
   }, [
     produtos,
-    busca,
+    buscaAplicada,
     categoria,
     marca,
     precoMax,
@@ -244,7 +346,7 @@ if (erroVendedores) {
 
   // Métrica: busca que não encontrou nenhum produto
   useEffect(() => {
-    const termo = busca.trim();
+    const termo = buscaAplicada.trim();
 
     if (
       !empresa ||
@@ -261,7 +363,7 @@ if (erroVendedores) {
     }, 1500);
 
     return () => clearTimeout(temporizador);
-  }, [busca, empresa, produtosFiltrados.length]);
+  }, [buscaAplicada, empresa, produtosFiltrados.length]);
 
   // Fecha o painel de filtros com a tecla Esc
   useEffect(() => {
@@ -280,6 +382,73 @@ if (erroVendedores) {
     return () =>
       window.removeEventListener("keydown", aoPressionar);
   }, [painelAberto]);
+
+  // Renderização progressiva: cada mudança de filtro volta ao 1º lote.
+  const chaveFiltros = [
+    buscaAplicada,
+    categoria,
+    marca,
+    ordenacao,
+    precoMax,
+    apenasDisponiveis,
+  ].join("|");
+
+  const limiteVisivel =
+    lote.chave === chaveFiltros ? lote.limite : TAMANHO_LOTE;
+
+  const produtosVisiveis = useMemo(
+    () => produtosFiltrados.slice(0, limiteVisivel),
+    [produtosFiltrados, limiteVisivel]
+  );
+
+  const temMaisProdutos =
+    produtosVisiveis.length < produtosFiltrados.length;
+
+  const mostrarMais = useCallback(() => {
+    setLote({
+      chave: chaveFiltros,
+      limite: limiteVisivel + TAMANHO_LOTE,
+    });
+  }, [chaveFiltros, limiteVisivel]);
+
+  const sentinelaRef = useRef(null);
+
+  // Carrega o próximo lote quando o fim da lista se aproxima da tela.
+  useEffect(() => {
+    const alvo = sentinelaRef.current;
+
+    if (!temMaisProdutos || !alvo) {
+      return undefined;
+    }
+
+    if (typeof IntersectionObserver === "undefined") {
+      mostrarMais();
+      return undefined;
+    }
+
+    const observador = new IntersectionObserver(
+      (entradas) => {
+        if (entradas.some((entrada) => entrada.isIntersecting)) {
+          mostrarMais();
+        }
+      },
+      { rootMargin: "600px 0px" }
+    );
+
+    observador.observe(alvo);
+
+    return () => observador.disconnect();
+  }, [temMaisProdutos, mostrarMais]);
+
+  // Função estável: não invalida o memo dos cards a cada render.
+  const abrirDetalhe = useCallback(
+    (produtoClicado, variacaoId) =>
+      setDetalhe({
+        produtoId: produtoClicado.id,
+        variacaoId,
+      }),
+    []
+  );
 
   function limparFiltros() {
     setBusca("");
@@ -337,8 +506,9 @@ if (erroVendedores) {
           <div className="catalogo-empresa">
             {empresa.logo_url ? (
               <div className="catalogo-logo">
-                <img
+                <ImagemOtimizada
                   src={empresa.logo_url}
+                  prioridade
                   alt={`Logotipo da ${empresa.nome}`}
                 />
               </div>
@@ -623,22 +793,29 @@ if (erroVendedores) {
           </div>
         ) : (
           <div className="catalogo-produtos-grid">
-            {produtosFiltrados.map((produto) => (
+            {produtosVisiveis.map((produto) => (
               <ProdutoCatalogo
                 key={produto.id}
                 produto={produto}
                 empresa={empresa}
                 onAbrir={
                   empresa.recursos_novos
-                    ? (produtoClicado, variacaoId) =>
-                        setDetalhe({
-                          produtoId: produtoClicado.id,
-                          variacaoId,
-                        })
+                    ? abrirDetalhe
                     : undefined
                 }
               />
             ))}
+          </div>
+        )}
+
+        {temMaisProdutos && (
+          <div
+            className="catalogo-ver-mais"
+            ref={sentinelaRef}
+          >
+            <button type="button" onClick={mostrarMais}>
+              Ver mais produtos
+            </button>
           </div>
         )}
       </section>
@@ -646,7 +823,7 @@ if (erroVendedores) {
       <footer className="catalogo-footer">
         <div>
           {empresa.logo_url ? (
-            <img
+            <ImagemOtimizada
               src={empresa.logo_url}
               alt={`Logotipo da ${empresa.nome}`}
             />

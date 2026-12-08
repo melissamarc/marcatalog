@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useCarrinho } from "../contexts/CarrinhoContext";
+import ImagemOtimizada from "./ImagemOtimizada";
 import { registrarEvento } from "../services/eventos";
 import { salvarCopiaPedido } from "../services/pedidos";
 import { gerarOrcamentoPdf } from "../utils/orcamentoPdf";
@@ -283,8 +284,9 @@ Total: ${formatarPreco(valorTotal)}`;
                     >
                       <div className="carrinho-item-imagem">
                         {item.imagem_url ? (
-                          <img
+                          <ImagemOtimizada
                             src={item.imagem_url}
+                            miniatura
                             alt={item.nome}
                           />
                         ) : (
